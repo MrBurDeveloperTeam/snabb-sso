@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, CreditCard, Download, FileText, LoaderCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Check, Copy, CreditCard, Download, FileText, LoaderCircle, RefreshCw } from 'lucide-react';
 import InvoiceAccessDialog from './InvoiceAccessDialog';
 import { downloadInvoice, fetchInvoicePayUrl, fetchInvoicePreview, fetchInvoices, InvoiceApiError, type Invoice, type InvoicePage, type InvoicePreview } from './invoiceApi';
 
@@ -8,6 +8,29 @@ const statuses: Record<string, string> = { paid: 'Paid', partial: 'Partially pai
 const dateLabel = (value: string | null) => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`)) : '—';
 const money = (amount: number, currency: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
 const readPage = () => Math.max(1, Math.floor(Number(new URLSearchParams(window.location.search).get('page')) || 1));
+
+// Only Line Clear parcels get a Track action; every other courier gets a copy button.
+const isLineClear = (courier: string) => /line\s*clear/i.test(courier);
+
+function CopyTrackingButton({ number }: { number: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(number);
+      setCopied(true);
+    } catch {
+      // Clipboard blocked: the number is select-all, so it can still be copied by hand.
+    }
+  };
+  return <button type="button" onClick={copy} title={copied ? 'Copied' : 'Copy tracking number'} aria-label={copied ? `Tracking number ${number} copied` : `Copy tracking number ${number}`} className="inline-flex cursor-pointer items-center gap-1 rounded p-1 font-semibold text-tiffany-700 hover:bg-tiffany-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tiffany-600 dark:text-tiffany-300 dark:hover:bg-slate-800">
+    {copied ? <><Check size={14} aria-hidden="true" /> Copied</> : <Copy size={14} aria-hidden="true" />}
+  </button>;
+}
 
 export default function MyInvoicesPage({ signedIn, onNavigate, verifySession }: {
   signedIn: boolean;
@@ -131,7 +154,7 @@ export default function MyInvoicesPage({ signedIn, onNavigate, verifySession }: 
               <th scope="row" className="max-w-64 px-3 py-5 sm:px-5 font-normal"><span className="block break-words font-bold text-slate-900 dark:text-white">{preview.number}</span><span className="mt-1 block text-xs font-bold text-black dark:text-white">{preview.brands.join(' · ') || preview.company}</span>{preview.tracking?.map(t => <span key={t.number} className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                 <span>{t.courier ? `${t.courier}:` : 'Tracking:'}</span>
                 <span className="select-all break-all font-semibold text-slate-700 dark:text-slate-200">{t.number}</span>
-                {/^https?:\/\//.test(t.url) && <button type="button" onClick={() => setDialogPurpose('track')} aria-label={`Track parcel ${t.number} (sign in required)`} className="whitespace-nowrap rounded font-semibold text-tiffany-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tiffany-600 dark:text-tiffany-300">Track ↗</button>}
+                {!isLineClear(t.courier) ? <CopyTrackingButton number={t.number} /> : /^https?:\/\//.test(t.url) && <button type="button" onClick={() => setDialogPurpose('track')} aria-label={`Track parcel ${t.number} (sign in required)`} className="whitespace-nowrap rounded font-semibold text-tiffany-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-tiffany-600 dark:text-tiffany-300">Track ↗</button>}
               </span>)}<span className="mt-1 block text-xs text-slate-500 md:hidden">{dateLabel(preview.date)}</span><span className="mt-1 block text-xs sm:hidden">{statuses[preview.payment_state] || 'Pending'}</span></th>
               <td className="hidden whitespace-nowrap px-5 py-5 md:table-cell">{dateLabel(preview.date)}</td>
               <td className="hidden px-5 py-5 sm:table-cell"><span className="inline-block whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{statuses[preview.payment_state] || 'Pending'}</span></td>
@@ -154,7 +177,7 @@ export default function MyInvoicesPage({ signedIn, onNavigate, verifySession }: 
               <th scope="row" className="max-w-64 px-3 py-5 sm:px-5 font-normal"><span className="block break-words font-bold text-slate-900 dark:text-white">{invoice.number}</span><span className="mt-1 block text-xs font-bold text-black dark:text-white">{invoice.brands.join(' · ') || invoice.company}</span>{invoice.type === 'out_refund' && <span className="mt-1 block text-xs font-semibold text-tiffany-700 dark:text-tiffany-300">Credit note</span>}{invoice.tracking?.map(t => <span key={t.number} className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                 <span>{t.courier ? `${t.courier}:` : 'Tracking:'}</span>
                 <span className="select-all break-all font-semibold text-slate-700 dark:text-slate-200">{t.number}</span>
-                {/^https?:\/\//.test(t.url) && <a href={t.url} target="_blank" rel="noopener noreferrer" aria-label={`Track parcel ${t.number} (opens in a new tab)`} className="whitespace-nowrap font-semibold text-tiffany-700 hover:underline dark:text-tiffany-300">Track ↗</a>}
+                {!isLineClear(t.courier) ? <CopyTrackingButton number={t.number} /> : /^https?:\/\//.test(t.url) && <a href={t.url} target="_blank" rel="noopener noreferrer" aria-label={`Track parcel ${t.number} (opens in a new tab)`} className="whitespace-nowrap font-semibold text-tiffany-700 hover:underline dark:text-tiffany-300">Track ↗</a>}
               </span>)}<span className="mt-1 block text-xs text-slate-500 md:hidden">{dateLabel(invoice.date)}</span><span className="mt-1 block text-xs sm:hidden">{statuses[invoice.payment_state] || 'Pending'}</span></th>
               <td className="hidden whitespace-nowrap px-5 py-5 md:table-cell">{dateLabel(invoice.date)}<span className="mt-1 block text-xs text-slate-500">Due {dateLabel(invoice.due_date)}</span></td>
               <td className="whitespace-nowrap px-2 py-5 text-right sm:px-5 tabular-nums"><span className="font-bold">{money(invoice.total, invoice.currency)}</span><span className="mt-1 block text-xs text-slate-500">{money(invoice.amount_due, invoice.currency)} due</span></td>
